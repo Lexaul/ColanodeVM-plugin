@@ -1,0 +1,53 @@
+name: Catalog - Schema & Manifest Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'catalog.json'
+      - 'plugins/*/conf.d.example.json'
+      - '.github/workflows/catalog-validate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'catalog.json'
+      - 'plugins/*/conf.d.example.json'
+      - '.github/workflows/catalog-validate.yml'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+
+      - name: Validate catalog.json and plugin templates
+        run: |
+          node -e "
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const catalog = JSON.parse(fs.readFileSync('catalog.json', 'utf8'));
+          if (catalog.schemaVersion !== 1) throw new Error('catalog.schemaVersion must be 1');
+          if (!Array.isArray(catalog.plugins) || catalog.plugins.length === 0) throw new Error('catalog.plugins must be non-empty');
+          const seen = new Set();
+          const semverRe = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+          for (const entry of catalog.plugins) {
+            if (!entry.id || seen.has(entry.id)) throw new Error('Duplicate or missing id: ' + entry.id);
+            seen.add(entry.id);
+            if (!semverRe.test(entry.version)) throw new Error('Invalid version for ' + entry.id);
+            if (!semverRe.test(entry.minCoreVersion)) throw new Error('Invalid minCoreVersion for ' + entry.id);
+            if (!entry.configTemplate || entry.configTemplate.id !== entry.id || entry.configTemplate.schemaVersion !== 1) {
+              throw new Error('Invalid configTemplate for ' + entry.id);
+            }
+            const confPath = path.join('plugins', entry.id, 'conf.d.example.json');
+            if (!fs.existsSync(confPath)) throw new Error('Missing ' + confPath);
+            const conf = JSON.parse(fs.readFileSync(confPath, 'utf8'));
+            if (conf.id !== entry.id || conf.schemaVersion !== 1) {
+              throw new Error('Mismatch in ' + confPath);
+            }
+          }
+          console.log('Validated ' + catalog.plugins.length + ' catalog entries successfully.');
+          "

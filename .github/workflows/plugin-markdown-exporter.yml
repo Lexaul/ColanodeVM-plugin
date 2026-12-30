@@ -1,0 +1,95 @@
+name: Plugin - markdown-exporter
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'plugins/markdown-exporter/**'
+      - '.github/workflows/plugin-markdown-exporter.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/markdown-exporter/**'
+      - '.github/workflows/plugin-markdown-exporter.yml'
+    tags:
+      - 'markdown-exporter-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional extra image tag (e.g. 1.0.0)'
+        required: false
+        default: ''
+
+concurrency:
+  group: plugin-markdown-exporter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build & unit test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/markdown-exporter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+
+      - name: Install dependencies
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build TypeScript & UI assets
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
+  docker:
+    name: Build & publish GHCR image
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          BASE="ghcr.io/${OWNER}/colanode-plugin-markdown-exporter"
+          TAGS="${BASE}:latest"
+          if [[ "${{ github.ref }}" == refs/tags/markdown-exporter-v* ]]; then
+            VER="${{ github.ref#refs/tags/markdown-exporter-v }}"
+            TAGS="${TAGS},${BASE}:v${VER},${BASE}:${VER}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            TAGS="${TAGS},${BASE}:${{ inputs.tag }}"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./plugins/markdown-exporter
+          file: ./plugins/markdown-exporter/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=markdown-exporter
+          cache-to: type=gha,mode=max,scope=markdown-exporter
