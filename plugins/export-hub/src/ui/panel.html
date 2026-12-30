@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="__LOCALE__">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="colanode-locale" content="__LOCALE__" />
+    <meta name="colanode-active-node-id" content="__ACTIVE_NODE_ID__" />
+    <title>Export &amp; Transfer Hub</title>
+    <link rel="stylesheet" href="./panel.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="title-row">
+          <div class="title-group">
+            <h1 id="title">Export &amp; Transfer</h1>
+          </div>
+          <button id="btn-refresh" type="button" class="btn-ghost">Refresh</button>
+        </div>
+        <div class="tabs" role="tablist">
+          <button id="tab-export" type="button" class="tab-btn active" data-tab="export">Export</button>
+          <button id="tab-import" type="button" class="tab-btn" data-tab="import">Import</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section id="pane-export" class="pane">
+          <div class="card">
+            <label for="format-select" id="label-format" class="field-label">Format</label>
+            <select id="format-select" class="select">
+              <option value="markdown" id="opt-fmt-md">Markdown + Attachments (.zip)</option>
+              <option value="pdf" id="opt-fmt-pdf">PDF Document (.pdf)</option>
+              <option value="transfer" id="opt-fmt-transfer">Colanode Transfer (.colanode.json)</option>
+            </select>
+
+            <label for="scope-select" id="label-scope" class="field-label">Scope</label>
+            <select id="scope-select" class="select"></select>
+
+            <div class="toggle-list">
+              <label class="toggle-row" id="row-frontmatter">
+                <input id="chk-frontmatter" type="checkbox" checked />
+                <span id="label-frontmatter">Include YAML frontmatter</span>
+              </label>
+              <label class="toggle-row" id="row-toc" style="display:none">
+                <input id="chk-toc" type="checkbox" checked />
+                <span id="label-toc">Include Table of Contents</span>
+              </label>
+              <label class="toggle-row" id="row-attachments">
+                <input id="chk-attachments" type="checkbox" checked />
+                <span id="label-attachments">Bundle images &amp; attachments</span>
+              </label>
+            </div>
+
+            <button id="btn-export" type="button" class="btn-primary action-btn">Export</button>
+          </div>
+
+          <div id="export-status" class="status-area" aria-live="polite"></div>
+
+          <div class="card">
+            <h2 id="spaces-heading" class="section-title">Accessible Spaces</h2>
+            <div id="spaces-list" class="spaces-list"></div>
+          </div>
+        </section>
+
+        <section id="pane-import" class="pane" style="display:none">
+          <div class="card">
+            <label for="target-space-select" id="label-target-space" class="field-label">Target Space</label>
+            <select id="target-space-select" class="select"></select>
+
+            <label for="import-file" id="label-import-file" class="field-label">Transfer File (.colanode.json)</label>
+            <input id="import-file" type="file" accept=".json,application/json" class="file-input" />
+
+            <div id="import-preview" class="preview-box" style="display:none"></div>
+
+            <button id="btn-import" type="button" class="btn-primary action-btn" disabled>Import</button>
+          </div>
+
+          <div id="import-status" class="status-area" aria-live="polite"></div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span id="footer-meta"></span>
+      </footer>
+    </div>
+
+    <script src="./panel.js"></script>
+  </body>
+</html>

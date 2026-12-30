@@ -1,18 +1,18 @@
-name: Plugin - markdown-exporter
+name: Plugin - export-hub
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - 'plugins/markdown-exporter/**'
-      - '.github/workflows/plugin-markdown-exporter.yml'
+      - 'plugins/export-hub/**'
+      - '.github/workflows/plugin-export-hub.yml'
   push:
     branches: [main]
     paths:
-      - 'plugins/markdown-exporter/**'
-      - '.github/workflows/plugin-markdown-exporter.yml'
+      - 'plugins/export-hub/**'
+      - '.github/workflows/plugin-export-hub.yml'
     tags:
-      - 'markdown-exporter-v*'
+      - 'export-hub-v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -21,22 +21,23 @@ on:
         default: ''
 
 concurrency:
-  group: plugin-markdown-exporter-${{ github.ref }}
+  group: plugin-export-hub-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
-    name: Build & unit test
+    name: Build & unit test (with Typst PDF)
     runs-on: ubuntu-latest
+    container:
+      image: node:26.13.1-alpine
     defaults:
       run:
-        working-directory: plugins/markdown-exporter
+        working-directory: plugins/export-hub
     steps:
-      - uses: actions/checkout@v4
+      - name: Install typst & Noto CJK fonts
+        run: apk add --no-cache git typst font-noto-cjk
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
+      - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
@@ -73,10 +74,10 @@ jobs:
         id: meta
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          BASE="ghcr.io/${OWNER}/colanode-plugin-markdown-exporter"
+          BASE="ghcr.io/${OWNER}/colanode-plugin-export-hub"
           TAGS="${BASE}:latest"
-          if [[ "${{ github.ref }}" == refs/tags/markdown-exporter-v* ]]; then
-            VER="${{ github.ref#refs/tags/markdown-exporter-v }}"
+          if [[ "${{ github.ref }}" == refs/tags/export-hub-v* ]]; then
+            VER="${{ github.ref#refs/tags/export-hub-v }}"
             TAGS="${TAGS},${BASE}:v${VER},${BASE}:${VER}"
           elif [ -n "${{ inputs.tag }}" ]; then
             TAGS="${TAGS},${BASE}:${{ inputs.tag }}"
@@ -86,10 +87,10 @@ jobs:
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
         with:
-          context: ./plugins/markdown-exporter
-          file: ./plugins/markdown-exporter/Dockerfile
+          context: ./plugins/export-hub
+          file: ./plugins/export-hub/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha,scope=markdown-exporter
-          cache-to: type=gha,mode=max,scope=markdown-exporter
+          cache-from: type=gha,scope=export-hub
+          cache-to: type=gha,mode=max,scope=export-hub

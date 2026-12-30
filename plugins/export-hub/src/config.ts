@@ -1,4 +1,4 @@
-export interface ExporterPluginConfig {
+export interface ExportHubConfig {
   port: number;
   maxPages: number;
   maxZipBytes: number;
@@ -26,9 +26,9 @@ const parsePositiveInt = (
 
 export const loadConfig = (
   env: Record<string, string | undefined> = process.env
-): ExporterPluginConfig => ({
+): ExportHubConfig => ({
   port: parsePositiveInt(env.PORT, 8092, 1, 65535),
-  maxPages: parsePositiveInt(env.EXPORT_MAX_PAGES, 200, 1, 1000),
+  maxPages: parsePositiveInt(env.EXPORT_MAX_PAGES, 200, 1, 500),
   maxZipBytes: parsePositiveInt(
     env.EXPORT_MAX_ZIP_BYTES,
     16 * 1024 * 1024,
@@ -38,7 +38,7 @@ export const loadConfig = (
   fetchConcurrency: parsePositiveInt(env.EXPORT_FETCH_CONCURRENCY, 5, 1, 16),
   requestTimeoutMs: parsePositiveInt(
     env.EXPORT_REQUEST_TIMEOUT_MS,
-    45000,
+    60000,
     1000,
     180000
   ),

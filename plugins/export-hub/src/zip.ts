@@ -60,10 +60,9 @@ export const createZipBuffer = (entries: ZipEntryInput[]): Buffer => {
     const { dosTime, dosDate } = toDosDateTime(entry.mtime ?? new Date());
     const utf8Flag = 0x0800;
 
-    // Local file header (30 bytes + filename)
     const localHeader = Buffer.alloc(30);
     localHeader.writeUInt32LE(0x04034b50, 0);
-    localHeader.writeUInt16LE(20, 4); // version needed: 2.0
+    localHeader.writeUInt16LE(20, 4);
     localHeader.writeUInt16LE(utf8Flag, 6);
     localHeader.writeUInt16LE(method, 8);
     localHeader.writeUInt16LE(dosTime, 10);
@@ -72,15 +71,14 @@ export const createZipBuffer = (entries: ZipEntryInput[]): Buffer => {
     localHeader.writeUInt32LE(compBuf.length, 18);
     localHeader.writeUInt32LE(rawBuf.length, 22);
     localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28); // extra len
+    localHeader.writeUInt16LE(0, 28);
 
     localParts.push(localHeader, nameBuf, compBuf);
 
-    // Central directory header (46 bytes + filename)
     const centralHeader = Buffer.alloc(46);
     centralHeader.writeUInt32LE(0x02014b50, 0);
-    centralHeader.writeUInt16LE(20, 4); // version made by
-    centralHeader.writeUInt16LE(20, 6); // version needed
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
     centralHeader.writeUInt16LE(utf8Flag, 8);
     centralHeader.writeUInt16LE(method, 10);
     centralHeader.writeUInt16LE(dosTime, 12);
@@ -89,11 +87,11 @@ export const createZipBuffer = (entries: ZipEntryInput[]): Buffer => {
     centralHeader.writeUInt32LE(compBuf.length, 20);
     centralHeader.writeUInt32LE(rawBuf.length, 24);
     centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30); // extra len
-    centralHeader.writeUInt16LE(0, 32); // comment len
-    centralHeader.writeUInt16LE(0, 34); // disk number
-    centralHeader.writeUInt16LE(0, 36); // internal attrs
-    centralHeader.writeUInt32LE(0, 38); // external attrs
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
     centralHeader.writeUInt32LE(offset, 42);
 
     centralParts.push(centralHeader, nameBuf);
@@ -103,13 +101,13 @@ export const createZipBuffer = (entries: ZipEntryInput[]): Buffer => {
   const centralDir = Buffer.concat(centralParts);
   const eocd = Buffer.alloc(22);
   eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(0, 4); // disk num
-  eocd.writeUInt16LE(0, 6); // cd start disk
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
   eocd.writeUInt16LE(entries.length, 8);
   eocd.writeUInt16LE(entries.length, 10);
   eocd.writeUInt32LE(centralDir.length, 12);
   eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20); // comment len
+  eocd.writeUInt16LE(0, 20);
 
   return Buffer.concat([...localParts, centralDir, eocd]);
 };
