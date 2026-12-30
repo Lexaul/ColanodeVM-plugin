@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="__LOCALE__">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="colanode-locale" content="__LOCALE__" />
+    <meta name="colanode-active-node-id" content="__ACTIVE_NODE_ID__" />
+    <title>Task Aggregator</title>
+    <link rel="stylesheet" href="./panel.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="title-row">
+          <div class="title-group">
+            <h1 id="title">Task Aggregator</h1>
+            <span id="badge-readonly" class="badge">Read-Only</span>
+          </div>
+          <div class="actions">
+            <button id="btn-copy" type="button" class="btn-ghost" disabled>
+              Copy
+            </button>
+            <button id="btn-refresh" type="button" class="btn-primary">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="stats-bar">
+          <div class="stat-pill stat-open">
+            <span id="stat-open-label">Open</span>
+            <strong id="stat-open-val">0</strong>
+          </div>
+          <div class="stat-pill stat-done">
+            <span id="stat-done-label">Done</span>
+            <strong id="stat-done-val">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span id="stat-pages-label">Pages</span>
+            <strong id="stat-pages-val">0</strong>
+          </div>
+        </div>
+
+        <div class="filters">
+          <div class="segmented" role="tablist">
+            <button type="button" class="seg-btn active" data-status="open" id="tab-open">Open</button>
+            <button type="button" class="seg-btn" data-status="completed" id="tab-done">Done</button>
+            <button type="button" class="seg-btn" data-status="all" id="tab-all">All</button>
+          </div>
+          <select id="space-select" class="select" aria-label="Space filter"></select>
+          <input id="search-input" type="search" class="search-input" placeholder="Filter tasks..." />
+        </div>
+      </header>
+
+      <main id="content" class="content" aria-live="polite"></main>
+
+      <footer class="footer">
+        <span id="footer-meta"></span>
+      </footer>
+    </div>
+
+    <script src="./panel.js"></script>
+  </body>
+</html>
