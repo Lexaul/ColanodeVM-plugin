@@ -13,6 +13,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8092
 
+RUN apk add --no-cache typst font-noto-cjk
+
 COPY package.json package-lock.json* ./
 COPY --from=build /app/dist ./dist
 

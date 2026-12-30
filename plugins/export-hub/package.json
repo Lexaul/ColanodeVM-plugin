@@ -1,5 +1,5 @@
 {
-  "name": "colanode-plugin-markdown-exporter",
+  "name": "colanode-plugin-export-hub",
   "version": "1.0.0",
   "private": true,
   "type": "module",

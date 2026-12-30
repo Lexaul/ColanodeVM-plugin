@@ -252,7 +252,13 @@
         hdr.className = 'group-header';
         var titleSpan = document.createElement('span');
         titleSpan.className = 'group-title';
+        titleSpan.style.cursor = 'pointer';
         titleSpan.textContent = group.pageTitle;
+        (function (pid) {
+          titleSpan.addEventListener('click', function () {
+            window.parent.postMessage({ type: 'colanode:navigate', nodeId: pid }, '*');
+          });
+        })(group.pageId);
         var spSpan = document.createElement('span');
         spSpan.className = 'group-space';
         spSpan.textContent = group.spaceName;
@@ -388,9 +394,8 @@
         localeChanged = true;
       }
     }
-    var nextPageId = typeof data.activePageId === 'string' && data.activePageId.length > 0
-      ? data.activePageId
-      : null;
+    var rawNodeId = data.activeNodeId || data.activePageId;
+    var nextPageId = typeof rawNodeId === 'string' && rawNodeId.length > 0 ? rawNodeId : null;
     var pageChanged = nextPageId !== state.activePageId;
     state.activePageId = nextPageId;
 
@@ -408,5 +413,6 @@
   });
 
   applyStaticStrings();
+  window.parent.postMessage({ type: 'colanode:ready' }, '*');
   fetchTasks();
 })();

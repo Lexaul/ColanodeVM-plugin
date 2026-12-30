@@ -15,6 +15,7 @@ export interface SpaceOverview {
 
 export interface ExportOverviewResult {
   totalPages: number;
+  canWrite: boolean;
   spaces: SpaceOverview[];
 }
 
@@ -47,9 +48,6 @@ export const sanitizeFilename = (raw: string, fallback = 'Untitled'): string => 
   }
   return cleaned.slice(0, 80);
 };
-
-const escapeYamlValue = (value: string): string =>
-  JSON.stringify(value);
 
 export const normalizeMarkdownBody = (text: string): string => {
   if (!text) {
@@ -97,7 +95,7 @@ const splitExtension = (filename: string): { stem: string; ext: string } => {
   return { stem: clean, ext: '' };
 };
 
-const runWithConcurrency = async <T, R>(
+export const runWithConcurrency = async <T, R>(
   items: T[],
   concurrency: number,
   worker: (item: T) => Promise<R>
@@ -118,12 +116,107 @@ const runWithConcurrency = async <T, R>(
   return results;
 };
 
+export const collectScopedPages = async (input: {
+  client: ColanodePluginClient;
+  scope: 'workspace' | 'space' | 'page';
+  spaceId?: string;
+  pageId?: string;
+  includeRawBlocks?: boolean;
+  maxPages: number;
+  fetchConcurrency: number;
+  signal?: AbortSignal;
+}): Promise<{ pages: PluginPageDetail[]; spaceNameMap: Map<string, string> }> => {
+  const spaceNameMap = new Map<string, string>();
+
+  if (input.scope === 'page' && input.pageId) {
+    const root = await input.client.getPage(input.pageId, {
+      includeRawBlocks: input.includeRawBlocks,
+      signal: input.signal,
+    });
+    if (!root) {
+      return { pages: [], spaceNameMap };
+    }
+    spaceNameMap.set(root.spaceId, root.spaceName?.trim() || 'Untitled Space');
+
+    // Also include descendant subpages in BFS order
+    const collected: PluginPageDetail[] = [root];
+    const seen = new Set<string>([root.id]);
+    const queue = [...root.childPageIds];
+
+    while (queue.length > 0 && collected.length < input.maxPages) {
+      const nextId = queue.shift()!;
+      if (seen.has(nextId)) continue;
+      seen.add(nextId);
+      const child = await input.client
+        .getPage(nextId, {
+          includeRawBlocks: input.includeRawBlocks,
+          signal: input.signal,
+        })
+        .catch(() => null);
+      if (child) {
+        collected.push(child);
+        for (const sub of child.childPageIds) {
+          if (!seen.has(sub)) queue.push(sub);
+        }
+      }
+    }
+
+    return { pages: collected, spaceNameMap };
+  }
+
+  const [spaces, summaries] = await Promise.all([
+    input.client
+      .listAccessibleSpaces(input.signal)
+      .catch(() => [] as PluginSpaceSummary[]),
+    input.client.listAccessiblePages({
+      maxPages: input.maxPages,
+      spaceId: input.scope === 'space' ? input.spaceId : undefined,
+      signal: input.signal,
+    }),
+  ]);
+
+  for (const sp of spaces) {
+    spaceNameMap.set(sp.id, sp.name.trim() || 'Untitled Space');
+  }
+  for (const p of summaries) {
+    if (!spaceNameMap.has(p.spaceId)) {
+      spaceNameMap.set(p.spaceId, p.spaceName?.trim() || 'Untitled Space');
+    }
+  }
+
+  const selectedSummaries: PluginPageSummary[] =
+    input.scope === 'space' && input.spaceId
+      ? summaries.filter((p) => p.spaceId === input.spaceId)
+      : summaries;
+
+  const fetched = await runWithConcurrency(
+    selectedSummaries,
+    input.fetchConcurrency,
+    async (summary) => {
+      try {
+        return await input.client.getPage(summary.id, {
+          includeRawBlocks: input.includeRawBlocks,
+          signal: input.signal,
+        });
+      } catch {
+        return null;
+      }
+    }
+  );
+
+  return {
+    pages: fetched.filter((d): d is PluginPageDetail => d !== null),
+    spaceNameMap,
+  };
+};
+
 export const buildExportOverview = async (input: {
   client: ColanodePluginClient;
   maxPages: number;
   signal?: AbortSignal;
 }): Promise<ExportOverviewResult> => {
-  const [spaces, pages] = await Promise.all([
+  const [ctx, spaces, pages] = await Promise.all([
+    input.client.getContext(input.signal).catch(() => null),
     input.client
       .listAccessibleSpaces(input.signal)
       .catch(() => [] as PluginSpaceSummary[]),
@@ -154,8 +247,12 @@ export const buildExportOverview = async (input: {
     }
   }
 
+  const scopes = ctx?.scopes ?? [];
+  const canWrite = scopes.includes('pages:write');
+
   return {
     totalPages: pages.length,
+    canWrite,
     spaces: Array.from(map.values()),
   };
 };
@@ -168,60 +265,15 @@ export const buildMarkdownExportZip = async (input: {
   fetchConcurrency: number;
   signal?: AbortSignal;
 }): Promise<ExportBuildResult> => {
-  const {
-    client,
-    options,
-    maxPages,
-    maxZipBytes,
-    fetchConcurrency,
-    signal,
-  } = input;
-
-  const spaceNameMap = new Map<string, string>();
-  let details: PluginPageDetail[] = [];
-
-  if (options.scope === 'page' && options.pageId) {
-    const detail = await client.getPage(options.pageId, signal);
-    if (detail) {
-      spaceNameMap.set(
-        detail.spaceId,
-        detail.spaceName?.trim() || 'Untitled Space'
-      );
-      details = [detail];
-    }
-  } else {
-    const [spaces, summaries] = await Promise.all([
-      client.listAccessibleSpaces(signal).catch(() => [] as PluginSpaceSummary[]),
-      client.listAccessiblePages({ maxPages, signal }),
-    ]);
-
-    for (const sp of spaces) {
-      spaceNameMap.set(sp.id, sp.name.trim() || 'Untitled Space');
-    }
-    for (const p of summaries) {
-      if (!spaceNameMap.has(p.spaceId)) {
-        spaceNameMap.set(p.spaceId, p.spaceName?.trim() || 'Untitled Space');
-      }
-    }
-
-    const selectedSummaries: PluginPageSummary[] =
-      options.scope === 'space' && options.spaceId
-        ? summaries.filter((p) => p.spaceId === options.spaceId)
-        : summaries;
-
-    const fetched = await runWithConcurrency(
-      selectedSummaries,
-      fetchConcurrency,
-      async (summary) => {
-        try {
-          return await client.getPage(summary.id, signal);
-        } catch {
-          return null;
-        }
-      }
-    );
-    details = fetched.filter((d): d is PluginPageDetail => d !== null);
-  }
+  const { pages: details, spaceNameMap } = await collectScopedPages({
+    client: input.client,
+    scope: input.options.scope,
+    spaceId: input.options.spaceId,
+    pageId: input.options.pageId,
+    maxPages: input.maxPages,
+    fetchConcurrency: input.fetchConcurrency,
+    signal: input.signal,
+  });
 
   const usedPaths = new Set<string>();
   const zipEntries: ZipEntryInput[] = [];
@@ -242,24 +294,21 @@ export const buildMarkdownExportZip = async (input: {
     const mdPath = allocateUniquePath(usedPaths, spaceDir, pageStem, '.md');
     const attachmentLinks: string[] = [];
 
-    if (options.includeAttachments) {
-      const files: PluginFileSummary[] = await client
-        .listPageFiles(page.id, signal)
+    if (input.options.includeAttachments) {
+      const files: PluginFileSummary[] = await input.client
+        .listPageFiles(page.id, input.signal)
         .catch(() => []);
 
       for (const file of files) {
-        if (usedBytes + file.size > maxZipBytes) {
+        if (usedBytes + file.size > input.maxZipBytes) {
           skippedAttachments += 1;
           continue;
         }
 
-        const bin = await client.downloadFile(file.id, signal).catch(() => null);
-        if (!bin) {
-          skippedAttachments += 1;
-          continue;
-        }
-
-        if (usedBytes + bin.length > maxZipBytes) {
+        const bin = await input.client
+          .downloadFile(file.id, input.signal)
+          .catch(() => null);
+        if (!bin || usedBytes + bin.length > input.maxZipBytes) {
           skippedAttachments += 1;
           continue;
         }
@@ -269,10 +318,7 @@ export const buildMarkdownExportZip = async (input: {
         const assetFullPath = allocateUniquePath(usedPaths, assetRelDir, stem, ext);
         const relativeFromMd = assetFullPath.slice(spaceDir.length + 1);
 
-        zipEntries.push({
-          path: assetFullPath,
-          data: bin,
-        });
+        zipEntries.push({ path: assetFullPath, data: bin });
         usedBytes += bin.length;
         exportedAttachments += 1;
 
@@ -291,15 +337,15 @@ export const buildMarkdownExportZip = async (input: {
     }
 
     const mdParts: string[] = [];
-    if (options.includeFrontmatter) {
+    if (input.options.includeFrontmatter) {
       mdParts.push(
         [
           '---',
-          `title: ${escapeYamlValue(pageTitle)}`,
-          `space: ${escapeYamlValue(spaceName)}`,
-          `nodeId: ${escapeYamlValue(page.id)}`,
-          `createdAt: ${escapeYamlValue(page.createdAt)}`,
-          `updatedAt: ${escapeYamlValue(page.updatedAt ?? page.createdAt)}`,
+          `title: ${JSON.stringify(pageTitle)}`,
+          `space: ${JSON.stringify(spaceName)}`,
+          `nodeId: ${JSON.stringify(page.id)}`,
+          `createdAt: ${JSON.stringify(page.createdAt)}`,
+          `updatedAt: ${JSON.stringify(page.updatedAt ?? page.createdAt)}`,
           '---',
           '',
         ].join('\n')
@@ -325,7 +371,7 @@ export const buildMarkdownExportZip = async (input: {
       mtime: Number.isNaN(mtime.getTime()) ? new Date() : mtime,
     });
     usedBytes += mdBuffer.length;
-    manifestRows.push(`- \`${mdPath}\` (${spaceName})`);
+    manifestRows.push('- `' + mdPath + '` (' + spaceName + ')');
   }
 
   const now = new Date();
@@ -334,14 +380,16 @@ export const buildMarkdownExportZip = async (input: {
     '# Colanode Markdown Export',
     '',
     `- Exported at: ${now.toISOString()}`,
-    `- Scope: ${options.scope}`,
+    `- Scope: ${input.options.scope}`,
     `- Pages exported: ${details.length}`,
     `- Attachments bundled: ${exportedAttachments}`,
     `- Attachments skipped (size budget): ${skippedAttachments}`,
     '',
     '## Included Pages',
     '',
-    ...(manifestRows.length > 0 ? manifestRows : ['*(No accessible pages in this scope)*']),
+    ...(manifestRows.length > 0
+      ? manifestRows
+      : ['*(No accessible pages in this scope)*']),
     '',
   ];
   zipEntries.unshift({
@@ -350,9 +398,8 @@ export const buildMarkdownExportZip = async (input: {
     mtime: now,
   });
 
-  const zipBuffer = createZipBuffer(zipEntries);
   return {
-    zipBuffer,
+    zipBuffer: createZipBuffer(zipEntries),
     filename: `colanode-markdown-export-${dateTag}.zip`,
     exportedPages: details.length,
     exportedAttachments,
