@@ -11,12 +11,10 @@ on:
     paths:
       - 'plugins/ai-assistant/**'
       - '.github/workflows/plugin-ai-assistant.yml'
-    tags:
-      - 'ai-assistant-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional extra image tag (e.g. 1.0.0)'
+        description: 'Optional version tag (e.g. 1.0.0)'
         required: false
         default: ''
 
@@ -71,15 +69,16 @@ jobs:
 
       - name: Compute image tags
         id: meta
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          OWNER=$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
           BASE="ghcr.io/${OWNER}/colanode-plugin-ai"
           TAGS="${BASE}:latest"
-          if [[ "${{ github.ref }}" == refs/tags/ai-assistant-v* ]]; then
-            VER="${{ github.ref#refs/tags/ai-assistant-v }}"
+          if [ -n "$INPUT_TAG" ]; then
+            VER="${INPUT_TAG#v}"
             TAGS="${TAGS},${BASE}:v${VER},${BASE}:${VER}"
-          elif [ -n "${{ inputs.tag }}" ]; then
-            TAGS="${TAGS},${BASE}:${{ inputs.tag }}"
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 

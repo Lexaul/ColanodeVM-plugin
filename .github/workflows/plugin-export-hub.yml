@@ -11,12 +11,10 @@ on:
     paths:
       - 'plugins/export-hub/**'
       - '.github/workflows/plugin-export-hub.yml'
-    tags:
-      - 'export-hub-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional extra image tag (e.g. 1.0.0)'
+        description: 'Optional version tag (e.g. 1.0.0)'
         required: false
         default: ''
 
@@ -30,22 +28,23 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: node:26.13.1-alpine
-    defaults:
-      run:
-        working-directory: plugins/export-hub
     steps:
-      - name: Install typst & Noto CJK fonts
-        run: apk add --no-cache git typst font-noto-cjk
+      - name: Install git, bash, typst & Noto CJK fonts
+        shell: sh
+        run: apk add --no-cache git bash typst font-noto-cjk
 
       - uses: actions/checkout@v4
 
       - name: Install dependencies
+        working-directory: plugins/export-hub
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
       - name: Build TypeScript & UI assets
+        working-directory: plugins/export-hub
         run: npm run build
 
       - name: Run unit tests
+        working-directory: plugins/export-hub
         run: npm test
 
   docker:
@@ -72,15 +71,16 @@ jobs:
 
       - name: Compute image tags
         id: meta
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          OWNER=$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
           BASE="ghcr.io/${OWNER}/colanode-plugin-export-hub"
           TAGS="${BASE}:latest"
-          if [[ "${{ github.ref }}" == refs/tags/export-hub-v* ]]; then
-            VER="${{ github.ref#refs/tags/export-hub-v }}"
+          if [ -n "$INPUT_TAG" ]; then
+            VER="${INPUT_TAG#v}"
             TAGS="${TAGS},${BASE}:v${VER},${BASE}:${VER}"
-          elif [ -n "${{ inputs.tag }}" ]; then
-            TAGS="${TAGS},${BASE}:${{ inputs.tag }}"
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 
